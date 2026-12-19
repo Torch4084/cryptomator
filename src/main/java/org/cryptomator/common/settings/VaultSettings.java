@@ -44,6 +44,7 @@ public class VaultSettings {
 
 	public final String id;
 	public final ObjectProperty<Path> path;
+	public final StringProperty vaultConfigId;
 	public final StringProperty displayName;
 	public final BooleanProperty unlockAfterStartup;
 	public final BooleanProperty revealAfterMount;
@@ -62,6 +63,7 @@ public class VaultSettings {
 	VaultSettings(VaultSettingsJson json) {
 		this.id = json.id;
 		this.path = new SimpleObjectProperty<>(this, "path", json.path == null ? null : Path.of(json.path));
+		this.vaultConfigId = new SimpleStringProperty(this, "vaultConfigId", json.vaultConfigId);
 		this.displayName = new SimpleStringProperty(this, "displayName", json.displayName);
 		this.unlockAfterStartup = new SimpleBooleanProperty(this, "unlockAfterStartup", json.unlockAfterStartup);
 		this.revealAfterMount = new SimpleBooleanProperty(this, "revealAfterMount", json.revealAfterMount);
@@ -100,7 +102,20 @@ public class VaultSettings {
 	}
 
 	Observable[] observables() {
-		return new Observable[]{actionAfterUnlock, autoLockIdleSeconds, autoLockWhenIdle, displayName, maxCleartextFilenameLength, mountFlags, mountPoint, path, revealAfterMount, unlockAfterStartup, usesReadOnlyMode, port, mountService, lastKnownKeyLoader};
+		return new Observable[]{actionAfterUnlock, autoLockIdleSeconds, autoLockWhenIdle, displayName, maxCleartextFilenameLength, mountFlags, mountPoint, path, vaultConfigId, revealAfterMount, unlockAfterStartup, usesReadOnlyMode, port, mountService, lastKnownKeyLoader};
+	}
+
+	/**
+	 * Creates a copy of these settings that points to another location. The copy keeps the same {@link #id}, so that
+	 * settings stored outside of the settings file (e.g. the passphrase in the keychain) remain associated with it.
+	 *
+	 * @param newPath the location the vault has been moved to
+	 * @return a copy of these settings with an updated path
+	 */
+	public VaultSettings copyForPath(Path newPath) {
+		var json = serialized();
+		json.path = newPath.toString();
+		return new VaultSettings(json);
 	}
 
 	public static VaultSettings withRandomId() {
@@ -119,6 +134,7 @@ public class VaultSettings {
 		var json = new VaultSettingsJson();
 		json.id = id;
 		json.path = path.map(Path::toString).getValue();
+		json.vaultConfigId = vaultConfigId.get();
 		json.displayName = displayName.get();
 		json.unlockAfterStartup = unlockAfterStartup.get();
 		json.revealAfterMount = revealAfterMount.get();

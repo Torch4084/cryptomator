@@ -22,7 +22,7 @@ public class SettingsJsonTest {
 		String jsonStr = """
 				{
 					"directories": [
-						{"id": "1", "path": "/vault1", "mountName": "vault1", "winDriveLetter": "X", "shouldBeIgnored": true},
+						{"id": "1", "path": "/vault1", "vaultConfigId": "config1", "mountName": "vault1", "winDriveLetter": "X", "shouldBeIgnored": true},
 						{"id": "2", "path": "/vault2", "mountName": "vault2", "winDriveLetter": "Y", "mountFlags":"--foo --bar"}
 					],
 					"autoCloseVaults" : true,
@@ -39,6 +39,7 @@ public class SettingsJsonTest {
 		Assertions.assertTrue(jsonObj.checkForUpdatesEnabled);
 		Assertions.assertEquals(2, jsonObj.directories.size());
 		Assertions.assertEquals("/vault1", jsonObj.directories.getFirst().path);
+		Assertions.assertEquals("config1", jsonObj.directories.getFirst().vaultConfigId);
 		Assertions.assertEquals("/vault2", jsonObj.directories.get(1).path);
 		Assertions.assertEquals("--foo --bar", jsonObj.directories.get(1).mountFlags);
 		Assertions.assertEquals(8080, jsonObj.port);
@@ -68,6 +69,7 @@ public class SettingsJsonTest {
 		var jsonObj = new SettingsJson();
 		jsonObj.directories = List.of(new VaultSettingsJson(), new VaultSettingsJson());
 		jsonObj.directories.getFirst().id = "test";
+		jsonObj.directories.getFirst().vaultConfigId = "config";
 		jsonObj.theme = UiTheme.DARK;
 		jsonObj.showTrayIcon = false;
 
@@ -77,6 +79,7 @@ public class SettingsJsonTest {
 		MatcherAssert.assertThat(jsonStr, containsString("\"showTrayIcon\" : false"));
 		MatcherAssert.assertThat(jsonStr, containsString("\"useKeychain\" : true"));
 		MatcherAssert.assertThat(jsonStr, containsString("\"actionAfterUnlock\" : \"ASK\""));
+		MatcherAssert.assertThat(jsonStr, containsString("\"vaultConfigId\" : \"config\""));
 	}
 
 }

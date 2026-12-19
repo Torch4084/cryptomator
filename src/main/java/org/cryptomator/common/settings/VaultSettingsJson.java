@@ -15,6 +15,12 @@ class VaultSettingsJson {
 	@JsonProperty(value = "path")
 	String path;
 
+	/**
+	 * The id stored in the vault's {@code vault.cryptomator} file. Used to recognize a vault after it has been moved.
+	 */
+	@JsonProperty("vaultConfigId")
+	String vaultConfigId;
+
 	@JsonProperty("displayName")
 	String displayName;
 

@@ -8,10 +8,14 @@
  *******************************************************************************/
 package org.cryptomator.common.settings;
 
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
+import java.nio.file.Path;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 
 public class VaultSettingsTest {
 
@@ -26,6 +30,27 @@ public class VaultSettingsTest {
 	})
 	public void testNormalize(String test, String expected) {
 		assertEquals(expected, VaultSettings.normalizeDisplayName(test));
+	}
+
+	@Test
+	public void testCopyForPathRetainsSettings() {
+		var json = new VaultSettingsJson();
+		json.id = "id";
+		json.path = "old";
+		json.vaultConfigId = "config-id";
+		json.displayName = "My Vault";
+		json.actionAfterUnlock = WhenUnlocked.REVEAL;
+		var settings = new VaultSettings(json);
+
+		var copy = settings.copyForPath(Path.of("new"));
+
+		assertNotSame(settings, copy);
+		assertEquals(settings, copy);
+		assertEquals("id", copy.id);
+		assertEquals(Path.of("new"), copy.path.get());
+		assertEquals("config-id", copy.vaultConfigId.get());
+		assertEquals("My Vault", copy.displayName.get());
+		assertEquals(WhenUnlocked.REVEAL, copy.actionAfterUnlock.get());
 	}
 
 }

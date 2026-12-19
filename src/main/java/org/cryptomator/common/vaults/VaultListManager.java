@@ -33,6 +33,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.Collection;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.ResourceBundle;
 
@@ -137,8 +138,16 @@ public class VaultListManager {
 	}
 
 	private VaultSettings newVaultSettings(Path path) {
+		String vaultConfigId = readVaultConfigId(path);
+		var retainedSettings = vaultConfigId == null ? Optional.<VaultSettings>empty() : findSettingsOfMovedVault(vaultConfigId);
+		if (retainedSettings.isPresent()) {
+			LOG.info("Recognized moved vault at {}, retaining its settings", path);
+			return retainedSettings.get().copyForPath(path);
+		}
+
 		VaultSettings vaultSettings = VaultSettings.withRandomId();
 		vaultSettings.path.set(path);
+		vaultSettings.vaultConfigId.set(vaultConfigId);
 		if (path.getFileName() != null) {
 			vaultSettings.displayName.set(path.getFileName().toString());
 		} else {
@@ -154,6 +163,28 @@ public class VaultListManager {
 		}
 
 		return vaultSettings;
+	}
+
+	/**
+	 * Finds the settings of an already known vault with the given config id whose former location no longer exists.
+	 * Only locked vaults are considered, since an unlocked vault cannot be moved safely.
+	 */
+	private Optional<VaultSettings> findSettingsOfMovedVault(String vaultConfigId) {
+		return vaultList.stream() //
+				.filter(v -> !v.isUnlocked() && !v.isProcessing()) //
+				.filter(v -> !Files.exists(v.getPath())) //
+				.map(Vault::getVaultSettings) //
+				.filter(s -> vaultConfigId.equals(s.vaultConfigId.get())) //
+				.findFirst();
+	}
+
+	private static String readVaultConfigId(Path vaultPath) {
+		try {
+			return VaultConfigCache.readConfigFromStorage(vaultPath).allegedVaultId();
+		} catch (IOException e) {
+			LOG.debug("Unable to read vault config id from {}", vaultPath, e);
+			return null;
+		}
 	}
 
 	private void addAll(Collection<VaultSettings> vaultSettings) {
@@ -172,15 +203,31 @@ public class VaultListManager {
 	public void addVault(Vault vault) {
 		Path path = vault.getPath().normalize().toAbsolutePath();
 		if (!isAlreadyAdded(path)) {
-			vaultList.add(vault);
+			// a moved vault keeps its settings id: replace the entry of its former location instead of adding a duplicate
+			int movedFromIndex = indexOfVaultWithSameId(vault);
+			if (movedFromIndex >= 0) {
+				vaultList.remove(movedFromIndex);
+				vaultList.add(movedFromIndex, vault);
+			} else {
+				vaultList.add(vault);
+			}
 		}
+	}
+
+	private int indexOfVaultWithSameId(Vault vault) {
+		for (int i = 0; i < vaultList.size(); i++) {
+			if (Objects.equals(vaultList.get(i).getId(), vault.getId())) {
+				return i;
+			}
+		}
+		return -1;
 	}
 
 	private Vault create(VaultSettings vaultSettings) {
 		var wrapper = new VaultConfigCache(vaultSettings);
 		try {
 			var vaultState = determineVaultState(vaultSettings.path.get());
-			initializeLastKnownKeyLoaderIfPossible(vaultSettings, vaultState, wrapper);
+			initializeFromVaultConfigIfPossible(vaultSettings, vaultState, wrapper);
 
 			return vaultComponentFactory.create(vaultSettings, wrapper, vaultState, null).vault();
 		} catch (IOException e) {
@@ -189,19 +236,18 @@ public class VaultListManager {
 		}
 	}
 
-	private void initializeLastKnownKeyLoaderIfPossible(VaultSettings vaultSettings, VaultState.Value vaultState, VaultConfigCache wrapper) throws IOException {
-		if (vaultSettings.lastKnownKeyLoader.get() != null) {
+	private void initializeFromVaultConfigIfPossible(VaultSettings vaultSettings, VaultState.Value vaultState, VaultConfigCache wrapper) throws IOException {
+		if (vaultSettings.lastKnownKeyLoader.get() != null && vaultSettings.vaultConfigId.get() != null) {
 			return;
 		}
 
 		switch (vaultState) {
-			case LOCKED -> {
-				wrapper.reloadConfig();
-				vaultSettings.lastKnownKeyLoader.set(wrapper.get().getKeyId().getScheme());
-			}
+			case LOCKED -> applyVaultConfig(vaultSettings, wrapper);
 			case NEEDS_MIGRATION -> {
 				//for legacy reasons: pre v8 vault do not have a config, but they are in the NEEDS_MIGRATION state
-				vaultSettings.lastKnownKeyLoader.set(MasterkeyFileLoadingStrategy.SCHEME);
+				if (vaultSettings.lastKnownKeyLoader.get() == null) {
+					vaultSettings.lastKnownKeyLoader.set(MasterkeyFileLoadingStrategy.SCHEME);
+				}
 			}
 			case VAULT_CONFIG_MISSING -> {
 				//Nothing to do here, since there is no config to read
@@ -212,14 +258,19 @@ public class VaultListManager {
 			default -> {
 				if (Files.exists(vaultSettings.path.get().resolve(VAULTCONFIG_FILENAME))) {
 					try {
-						wrapper.reloadConfig();
-						vaultSettings.lastKnownKeyLoader.set(wrapper.get().getKeyId().getScheme());
+						applyVaultConfig(vaultSettings, wrapper);
 					} catch (IOException e) {
 						LOG.debug("Unable to load config for {}", vaultSettings.path.get(), e);
 					}
 				}
 			}
 		}
+	}
+
+	private void applyVaultConfig(VaultSettings vaultSettings, VaultConfigCache wrapper) throws IOException {
+		wrapper.reloadConfig();
+		vaultSettings.vaultConfigId.set(wrapper.get().allegedVaultId());
+		vaultSettings.lastKnownKeyLoader.set(wrapper.get().getKeyId().getScheme());
 	}
 
 	public static VaultState.Value redetermineVaultState(Vault vault) {
