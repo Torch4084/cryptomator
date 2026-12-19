@@ -51,6 +51,7 @@ public class SecurePasswordField extends TextField {
 	private final BooleanProperty capsLocked = new SimpleBooleanProperty();
 	private final BooleanProperty containingNonPrintableChars = new SimpleBooleanProperty();
 	private final BooleanProperty revealPassword = new SimpleBooleanProperty();
+	private final DeadKeyCompositionFilter deadKeyFilter = new DeadKeyCompositionFilter(this);
 
 	private char[] content = new char[INITIAL_BUFFER_SIZE];
 	private int length = 0;
@@ -66,6 +67,7 @@ public class SecurePasswordField extends TextField {
 		this.addEventHandler(DragEvent.DRAG_OVER, this::handleDragOver);
 		this.addEventHandler(DragEvent.DRAG_DROPPED, this::handleDragDropped);
 		this.addEventHandler(KeyEvent.ANY, this::handleKeyEvent);
+		this.deadKeyFilter.install();
 		this.revealPasswordProperty().addListener(this::revealPasswordChanged);
 		this.focusedProperty().addListener(this::focusedChanged);
 	}
@@ -244,6 +246,7 @@ public class SecurePasswordField extends TextField {
 	 * Destroys the stored password by overriding each character with a different character.
 	 */
 	public void wipe() {
+		deadKeyFilter.discard();
 		wipe(content);
 		length = 0;
 		setText(null);

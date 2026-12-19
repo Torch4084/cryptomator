@@ -10,7 +10,8 @@ Changes to prior versions can be found on the [Github release page](https://gith
 
 ## [Unreleased](https://github.com/cryptomator/cryptomator/compare/1.20.0...HEAD)
 
-No changes yet.
+### Fixed
+* Fixed dead keys (e.g. circumflex) being inserted twice in the password field on macOS ([#2168](https://github.com/cryptomator/cryptomator/issues/2168))
 
 
 ## [1.20.0](https://github.com/cryptomator/cryptomator/releases/1.20.0) - 2026-12-17
